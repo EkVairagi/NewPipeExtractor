@@ -32,9 +32,17 @@ java {
     withJavadocJar()
 }
 
+val timeagoParserJar = project(":timeago-parser").tasks.named<Jar>("jar")
+
 // Protobuf files would uselessly end up in the JAR otherwise, see
 // https://github.com/google/protobuf-gradle-plugin/issues/390
 tasks.jar {
+    // Keep the extractor as a self-contained publication, as it was before timeago-parser became
+    // a separate Gradle module. Using the parser JAR (rather than its runtime classpath) preserves
+    // Kotlin metadata and resources without embedding Kotlin or any other third-party dependency.
+    from(timeagoParserJar.map { zipTree(it.archiveFile) })
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    exclude("META-INF/MANIFEST.MF")
     exclude("**/*.proto")
     includeEmptyDirs = false
 }
@@ -79,7 +87,10 @@ tasks.checkstyleTest {
 }
 
 dependencies {
-    api(projects.timeagoParser)
+    // The parser classes are embedded in this module's JAR, so this dependency must not appear in
+    // the published POM or Gradle module metadata. Keep it only on local compile/test classpaths.
+    compileOnly(projects.timeagoParser)
+    testRuntimeOnly(projects.timeagoParser)
 
     implementation(libs.newpipe.nanojson)
     implementation(libs.jsoup)
